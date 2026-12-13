@@ -41,18 +41,27 @@ def validate(text):
     return problems
 
 def output_path():
-    # entry.txt inside OUTPUT_DIR when set, otherwise /output.
-    return os.path.join(os.environ.get("OUTPUT_DIR") or "/output", "entry.txt")
+    # OUTPUT_DIR, then MAKEFUN_OUTPUT_DIR (set by the grader), else /output.
+    folder = (os.environ.get("OUTPUT_DIR")
+              or os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output")
+    return os.path.join(folder, "entry.txt")
 
 def write_atomically(path, data):
     """Write via a temp file in the same folder, then rename over."""
     folder = os.path.dirname(path)
+    created = not os.path.isdir(folder)
     os.makedirs(folder, exist_ok=True)
+    if created:
+        # A tight umask must not lock other users out of the folder.
+        os.chmod(folder, 0o755)
     fd, tmp = tempfile.mkstemp(dir=folder, prefix=".entry-", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
         os.replace(tmp, path)
+        # mkstemp makes 0600 and the rename keeps it; the grader reads
+        # entry.txt as another user, so make it world-readable.
+        os.chmod(path, 0o644)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
